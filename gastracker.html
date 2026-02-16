@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Job Attendance & Gas Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #1e293b; }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+        }
+        .modal-overlay {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(4px);
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-12">
+    <div id="app" class="max-w-md mx-auto px-4 pt-8">
+        <!-- Header -->
+        <header class="mb-6 flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-800 tracking-tight">Commute Tracker</h1>
+                <p class="text-xs text-slate-500 font-bold uppercase tracking-widest">Gavin & Carter</p>
+            </div>
+            <button onclick="openPaymentModal()" class="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-lg shadow-emerald-100 transition-all">
+                Pay Balance
+            </button>
+        </header>
+
+        <!-- Stats/Balance Section -->
+        <div id="balance-container" class="grid grid-cols-2 gap-3 mb-4">
+            <div class="glass-card p-4 rounded-3xl shadow-sm border-t-4 border-blue-500">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">To Gavin</p>
+                <div class="flex items-baseline gap-1">
+                    <span id="carter-total" class="text-2xl font-black text-slate-800">$0.00</span>
+                </div>
+                <p class="text-[10px] text-slate-500 font-medium">Carter owes</p>
+            </div>
+            <div class="glass-card p-4 rounded-3xl shadow-sm border-t-4 border-purple-500">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">To Parents</p>
+                <div class="flex items-baseline gap-1">
+                    <span id="parents-total" class="text-2xl font-black text-slate-800">$0.00</span>
+                </div>
+                <p class="text-[10px] text-slate-500 font-medium">Total debt</p>
+            </div>
+        </div>
+
+        <!-- Connection Status Banner -->
+        <div id="status-banner" class="mb-6 hidden">
+            <!-- Populated via JS -->
+        </div>
+
+        <!-- Log Entry Form -->
+        <div class="glass-card p-6 rounded-3xl shadow-sm mb-8">
+            <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                Log New Trip
+            </h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1 ml-1">Date</label>
+                    <input type="date" id="trip-date" class="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 focus:ring-2 focus:ring-blue-500 outline-none transition-all font-medium">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <label class="relative flex items-center gap-3 p-4 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition-colors">
+                        <input type="checkbox" id="check-gavin" class="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <span class="text-sm font-bold text-slate-700">Gavin</span>
+                    </label>
+                    <label class="relative flex items-center gap-3 p-4 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition-colors">
+                        <input type="checkbox" id="check-carter" class="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <span class="text-sm font-bold text-slate-700">Carter</span>
+                    </label>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-2 ml-1">Vehicle Used</label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <button id="btn-gavin-car" onclick="setVehicle('gavin')" class="vehicle-btn p-3 rounded-xl border-2 border-blue-500 bg-blue-50 text-blue-700 font-bold text-xs uppercase tracking-wide transition-all">Gavin's Car</button>
+                        <button id="btn-parents-car" onclick="setVehicle('parents')" class="vehicle-btn p-3 rounded-xl border-2 border-slate-100 bg-white text-slate-600 font-bold text-xs uppercase tracking-wide transition-all">Parents' Car</button>
+                    </div>
+                </div>
+
+                <button id="submit-btn" onclick="logTrip()" class="w-full py-4 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-2xl shadow-lg shadow-slate-200 transition-all transform active:scale-[0.98]">
+                    Log Attendance
+                </button>
+            </div>
+        </div>
+
+        <!-- History -->
+        <div>
+            <div class="flex items-center justify-between mb-4 px-1">
+                <h2 class="text-lg font-bold text-slate-800">History</h2>
+                <div class="flex gap-4">
+                    <span id="sync-indicator" class="text-[10px] font-bold uppercase text-slate-400">Connecting...</span>
+                    <button onclick="confirmClearHistory()" class="text-xs font-bold text-slate-400 hover:text-red-500 uppercase">Reset</button>
+                </div>
+            </div>
+            <div id="history-list" class="space-y-3">
+                <div class="text-center py-12 text-slate-400 italic text-sm">Initializing history...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Payment Modal -->
+    <div id="payment-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="modal-overlay absolute inset-0"></div>
+        <div class="glass-card relative w-full max-w-sm rounded-3xl p-6 shadow-2xl animate-in fade-in zoom-in duration-200">
+            <h3 class="text-xl font-bold text-slate-800 mb-1">Make a Payment</h3>
+            <p class="text-sm text-slate-500 mb-4">Who is being paid back?</p>
+            
+            <div class="space-y-4">
+                <div class="grid grid-cols-2 gap-2 mb-2">
+                    <button id="payee-gavin" onclick="setPayee('gavin')" class="payee-btn p-3 rounded-xl border-2 border-emerald-500 bg-emerald-50 text-emerald-700 font-bold text-xs uppercase transition-all">Gavin</button>
+                    <button id="payee-parents" onclick="setPayee('parents')" class="payee-btn p-3 rounded-xl border-2 border-slate-100 bg-white text-slate-600 font-bold text-xs uppercase transition-all">Parents</button>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Amount ($)</label>
+                    <input type="number" id="pay-amount" placeholder="0.00" step="0.01" class="w-full p-4 rounded-2xl border border-slate-200 bg-slate-50 text-2xl font-bold focus:ring-2 focus:ring-emerald-500 outline-none">
+                </div>
+                <div class="flex gap-3 pt-2">
+                    <button onclick="closePaymentModal()" class="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-xl transition-all">Cancel</button>
+                    <button onclick="submitPayment()" class="flex-1 py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl shadow-lg shadow-emerald-100 transition-all">Submit</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, addDoc, onSnapshot, query, deleteDoc, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDaE0S8ILYLmk1lmaZFd4JxGXDerulvzd8",
+            authDomain: "gas-tracker-2ce6f.firebaseapp.com",
+            projectId: "gas-tracker-2ce6f",
+            storageBucket: "gas-tracker-2ce6f.firebasestorage.app",
+            messagingSenderId: "1052846287881",
+            appId: "1:1052846287881:web:831fc0dee56d243b219cd8",
+            measurementId: "G-E5GW5SBP1T"
+        };
+
+        const APP_ID = 'gas-tracker-v3';
+        let db, auth, user = null, isOnline = false;
+        let currentVehicle = 'gavin';
+        let currentPayee = 'gavin';
+
+        // Local Storage Helpers
+        const getLocal = () => JSON.parse(localStorage.getItem('gas_tracker_v3_data') || '[]');
+        const setLocal = (data) => localStorage.setItem('gas_tracker_v3_data', JSON.stringify(data));
+
+        const init = async () => {
+            const statusBanner = document.getElementById('status-banner');
+            const syncIndicator = document.getElementById('sync-indicator');
+
+            // Render existing local data immediately
+            renderUI(getLocal());
+
+            try {
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // Set up the listener immediately after auth is initialized to avoid "reading properties of undefined"
+                onAuthStateChanged(auth, (u) => {
+                    if (u) {
+                        user = u;
+                        isOnline = true;
+                        syncIndicator.innerText = "Live Sync Active";
+                        syncIndicator.className = "text-[10px] font-bold uppercase text-emerald-500";
+                        setupSync();
+                    } else {
+                        user = null;
+                        isOnline = false;
+                        syncIndicator.innerText = "Offline Mode";
+                        syncIndicator.className = "text-[10px] font-bold uppercase text-amber-500";
+                    }
+                });
+
+                // Attempt sign in
+                await signInAnonymously(auth);
+            } catch (err) {
+                console.error("Firebase setup error:", err);
+                isOnline = false;
+                syncIndicator.innerText = "Offline Mode";
+                syncIndicator.className = "text-[10px] font-bold uppercase text-amber-500";
+
+                if (err.code === 'auth/configuration-not-found' || err.code === 'auth/operation-not-allowed') {
+                    statusBanner.classList.remove('hidden');
+                    statusBanner.innerHTML = `
+                        <div class="bg-red-50 border border-red-200 p-4 rounded-2xl text-red-800 text-[11px] leading-relaxed">
+                            <strong class="block text-xs uppercase mb-1">Firebase Setup Required</strong>
+                            The "Anonymous" sign-in provider is disabled. <br>
+                            1. Go to <a href="https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/providers" target="_blank" class="font-bold underline">Auth Settings</a>. <br>
+                            2. Click "Add Provider" &rarr; "Anonymous" &rarr; Enable &rarr; Save.
+                        </div>
+                    `;
+                }
+            }
+        };
+
+        const setupSync = () => {
+            if (!db) return;
+            const tripsRef = collection(db, 'artifacts', APP_ID, 'public', 'data', 'trips');
+            onSnapshot(tripsRef, (snapshot) => {
+                const data = [];
+                snapshot.forEach(doc => data.push({ id: doc.id, ...doc.data() }));
+                setLocal(data);
+                renderUI(data);
+            }, (err) => {
+                console.error("Firestore sync error:", err);
+                showToast("Database Permission Denied");
+            });
+        };
+
+        // UI Interactions
+        window.setVehicle = (v) => {
+            currentVehicle = v;
+            document.querySelectorAll('.vehicle-btn').forEach(btn => {
+                btn.classList.remove('border-blue-500', 'bg-blue-50', 'text-blue-700');
+                btn.classList.add('border-slate-100', 'bg-white', 'text-slate-600');
+            });
+            const active = document.getElementById(`btn-${v}-car`);
+            active.classList.remove('border-slate-100', 'bg-white', 'text-slate-600');
+            active.classList.add('border-blue-500', 'bg-blue-50', 'text-blue-700');
+        };
+
+        window.setPayee = (p) => {
+            currentPayee = p;
+            document.querySelectorAll('.payee-btn').forEach(btn => {
+                btn.classList.remove('border-emerald-500', 'bg-emerald-50', 'text-emerald-700');
+                btn.classList.add('border-slate-100', 'bg-white', 'text-slate-600');
+            });
+            const active = document.getElementById(`payee-${p}`);
+            active.classList.remove('border-slate-100', 'bg-white', 'text-slate-600');
+            active.classList.add('border-emerald-500', 'bg-emerald-50', 'text-emerald-700');
+        };
+
+        window.logTrip = async () => {
+            const date = document.getElementById('trip-date').value;
+            const gavin = document.getElementById('check-gavin').checked;
+            const carter = document.getElementById('check-carter').checked;
+
+            if (!date) return showToast("Pick a date first!");
+            if (!gavin && !carter) return showToast("Who attended?");
+
+            let debtGavin = 0, debtParents = 0;
+            if (currentVehicle === 'gavin') {
+                if (gavin && carter) debtGavin = 2.50;
+                else if (carter && !gavin) debtGavin = 5.00;
+            } else if (currentVehicle === 'parents') {
+                debtParents = 5.00;
+            }
+
+            const entry = {
+                type: 'trip',
+                date, gavin, carter,
+                vehicle: currentVehicle,
+                amountGavin: debtGavin,
+                amountParents: debtParents,
+                createdAt: Date.now()
+            };
+
+            if (isOnline && db) {
+                try {
+                    await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'trips'), entry);
+                    showToast("Trip synced!");
+                } catch (e) { saveOffline(entry); }
+            } else {
+                saveOffline(entry);
+            }
+            
+            document.getElementById('check-gavin').checked = false;
+            document.getElementById('check-carter').checked = false;
+        };
+
+        const saveOffline = (entry) => {
+            const data = getLocal();
+            data.push({ id: 'local-' + Date.now(), ...entry });
+            setLocal(data);
+            renderUI(data);
+            showToast("Saved locally (Offline)");
+        };
+
+        window.openPaymentModal = () => document.getElementById('payment-modal').classList.remove('hidden');
+        window.closePaymentModal = () => document.getElementById('payment-modal').classList.add('hidden');
+
+        window.submitPayment = async () => {
+            const amount = parseFloat(document.getElementById('pay-amount').value);
+            if (isNaN(amount) || amount <= 0) return showToast("Enter a valid amount");
+
+            const entry = {
+                type: 'payment',
+                date: new Date().toISOString().split('T')[0],
+                payee: currentPayee,
+                amount: -amount,
+                createdAt: Date.now()
+            };
+
+            if (isOnline && db) {
+                try {
+                    await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'trips'), entry);
+                    showToast("Payment synced!");
+                } catch (e) { saveOffline(entry); }
+            } else {
+                saveOffline(entry);
+            }
+            
+            document.getElementById('pay-amount').value = '';
+            closePaymentModal();
+        };
+
+        window.confirmClearHistory = async () => {
+            if (!confirm("Reset all data?")) return;
+            if (isOnline && db) {
+                try {
+                    const snap = await getDocs(collection(db, 'artifacts', APP_ID, 'public', 'data', 'trips'));
+                    const deletes = snap.docs.map(d => deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'trips', d.id)));
+                    await Promise.all(deletes);
+                } catch (e) { console.error(e); }
+            }
+            setLocal([]);
+            renderUI([]);
+            showToast("Data cleared");
+        };
+
+        function renderUI(items) {
+            const list = document.getElementById('history-list');
+            const gavinTotalEl = document.getElementById('carter-total');
+            const parentsTotalEl = document.getElementById('parents-total');
+            
+            items.sort((a, b) => b.createdAt - a.createdAt);
+
+            if (items.length === 0) {
+                list.innerHTML = '<div class="text-center py-12 text-slate-400 italic text-sm">No history found.</div>';
+                gavinTotalEl.innerText = "$0.00";
+                parentsTotalEl.innerText = "$0.00";
+                return;
+            }
+
+            let gTotal = 0, pTotal = 0;
+            list.innerHTML = '';
+
+            items.forEach(item => {
+                if (item.type === 'payment') {
+                    if (item.payee === 'gavin') gTotal += item.amount;
+                    else pTotal += item.amount;
+                } else {
+                    gTotal += (item.amountGavin || 0);
+                    pTotal += (item.amountParents || 0);
+                }
+
+                const card = document.createElement('div');
+                card.className = `glass-card p-4 rounded-2xl flex items-center justify-between border-l-4 ${item.type === 'payment' ? 'border-emerald-400' : (item.vehicle === 'gavin' ? 'border-blue-400' : 'border-purple-400')}`;
+                
+                let title = "", sub = "", amtStr = "", color = "";
+                if (item.type === 'payment') {
+                    title = `Paid ${item.payee.toUpperCase()}`;
+                    sub = "Balance credit";
+                    amtStr = `-$${Math.abs(item.amount).toFixed(2)}`;
+                    color = "text-emerald-600";
+                } else {
+                    title = [item.gavin ? 'Gavin' : '', item.carter ? 'Carter' : ''].filter(Boolean).join(' & ');
+                    sub = item.vehicle === 'gavin' ? "Gavin's Car" : "Parents' Car";
+                    const sum = (item.amountGavin || 0) + (item.amountParents || 0);
+                    amtStr = sum > 0 ? `+$${sum.toFixed(2)}` : "$0.00";
+                    color = item.vehicle === 'gavin' ? "text-blue-600" : "text-purple-600";
+                }
+
+                card.innerHTML = `
+                    <div class="flex-1">
+                        <p class="text-[9px] font-black text-slate-400 uppercase tracking-tighter">${new Date(item.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>
+                        <p class="text-sm font-bold text-slate-800 leading-tight">${title}</p>
+                        <p class="text-[10px] font-medium text-slate-500">${sub}</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-sm font-black ${color}">${amtStr}</p>
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+
+            gavinTotalEl.innerText = `$${gTotal.toFixed(2)}`;
+            parentsTotalEl.innerText = `$${pTotal.toFixed(2)}`;
+        }
+
+        function showToast(msg) {
+            const t = document.createElement('div');
+            t.className = "fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl z-[100] text-xs font-bold animate-bounce";
+            t.innerText = msg;
+            document.body.appendChild(t);
+            setTimeout(() => t.remove(), 2500);
+        }
+
+        document.getElementById('trip-date').valueAsDate = new Date();
+        init();
+    </script>
+</body>
+</html>
